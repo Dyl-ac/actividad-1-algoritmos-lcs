@@ -6,6 +6,7 @@ from lcs import VERSIONES, es_subsecuencia, lcs_hirschberg, lcs_tabular
 
 class PruebasLCS(unittest.TestCase):
     def comprobar(self, x, y, longitud=None):
+        # Si el caso no trae una longitud conocida, uso la versión tabular como referencia.
         esperado = len(lcs_tabular(x, y)) if longitud is None else longitud
         for nombre, funcion in VERSIONES.items():
             with self.subTest(version=nombre, x=x, y=y):

@@ -5,6 +5,7 @@ import sys
 
 def lcs_recursiva(x: str, y: str) -> str:
     """Recursión directa sin caché. Guarda el mejor camino al llegar a una hoja."""
+    # Con entradas largas puedo llegar al límite de llamadas de Python.
     sys.setrecursionlimit(max(sys.getrecursionlimit(), len(x) + len(y) + 200))
     camino = []
     mejor = []
@@ -13,6 +14,7 @@ def lcs_recursiva(x: str, y: str) -> str:
         nonlocal mejor
         if i == len(x) or j == len(y):
             if len(camino) > len(mejor):
+                # Hago una copia porque camino sigue cambiando al volver de la llamada.
                 mejor = camino.copy()
             return
         if x[i] == y[j]:
@@ -20,6 +22,7 @@ def lcs_recursiva(x: str, y: str) -> str:
             visitar(i + 1, j + 1)
             camino.pop()
         else:
+            # Pruebo a saltar un símbolo de cada cadena por separado.
             visitar(i + 1, j)
             visitar(i, j + 1)
 
@@ -41,12 +44,14 @@ def _fila(x, a, b, y, c, d, inversa=False):
                 actual[k] = previa[k - 1] + 1
             else:
                 actual[k] = max(previa[k], actual[k - 1])
+        # Reutilizo la fila anterior. Para avanzar solo me hacen falta dos filas.
         previa, actual = actual, previa
     return previa
 
 
 def lcs_hirschberg(x: str, y: str) -> str:
     """Divide y conquista con filas de PD para localizar el corte óptimo."""
+    # Pongo la cadena corta en las columnas para que las filas ocupen menos.
     if len(x) < len(y):
         x, y = y, x
     resultado = []
@@ -64,7 +69,9 @@ def lcs_hirschberg(x: str, y: str) -> str:
         izquierda = _fila(x, a, medio, y, c, d)
         derecha = _fila(x, medio, b, y, c, d, inversa=True)
         ancho = d - c
+        # Sumo lo que se puede conseguir a cada lado del corte.
         corte = max(range(ancho + 1), key=lambda k: izquierda[k] + derecha[ancho - k])
+        # Suelto las filas antes de bajar al siguiente nivel.
         del izquierda, derecha
         resolver(a, medio, c, c + corte)
         resolver(medio, b, c + corte, d)
@@ -77,6 +84,7 @@ def lcs_tabular(x: str, y: str) -> str:
     """Tabla completa de longitudes y reconstrucción desde la última celda."""
     m, n = len(x), len(y)
     ancho = n + 1
+    # Guardo la tabla en un array plano y dejo a cero la fila y la columna vacías.
     tabla = array('I', [0]) * ((m + 1) * ancho)
     for i in range(1, m + 1):
         fila, anterior = i * ancho, (i - 1) * ancho
@@ -85,6 +93,7 @@ def lcs_tabular(x: str, y: str) -> str:
                 tabla[fila + j] = tabla[anterior + j - 1] + 1
             else:
                 tabla[fila + j] = max(tabla[anterior + j], tabla[fila + j - 1])
+    # Empiezo por el final y recojo las coincidencias en orden inverso.
     salida = []
     i, j = m, n
     while i and j:

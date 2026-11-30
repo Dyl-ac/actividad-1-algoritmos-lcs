@@ -39,12 +39,14 @@ def pico_memoria_mib():
         return contadores.PeakWorkingSetSize / (1024 ** 2)
     import resource
     valor = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # macOS da el pico en bytes y Linux en KiB. Lo paso a MiB en los dos casos.
     return valor / (1024 ** 2 if sys.platform == 'darwin' else 1024)
 
 
 def trabajador(archivo, version, limite):
     datos = json.loads(Path(archivo).read_text(encoding='utf-8'))
     x, y = datos['x'], datos['y']
+    # Empiezo a medir después de leer el archivo de entrada.
     inicio = time.process_time()
     bloqueo = threading.Lock()
     terminado = threading.Event()
@@ -56,12 +58,14 @@ def trabajador(archivo, version, limite):
                 with bloqueo:
                     if terminado.is_set():
                         return
+                    # Si se agota el tiempo, guardo el pico observado hasta el corte.
                     print(json.dumps({'estado': 'limite_cpu', 'cpu_observado_s': transcurrido,
                                       'pico_mib': pico_memoria_mib(), 'lcs': None}), flush=True)
                     os._exit(124)
 
     threading.Thread(target=vigilar, daemon=True).start()
     llamadas = 0
+    # Repito las llamadas rápidas para que el reloj tenga margen para medirlas.
     while True:
         salida = VERSIONES[version](x, y)
         llamadas += 1
@@ -77,6 +81,7 @@ def trabajador(archivo, version, limite):
 def generar():
     directorio = BASE / 'datasets'
     directorio.mkdir(exist_ok=True)
+    # Con la misma semilla genero las mismas parejas cada vez.
     rng = random.Random(20261121)
     casos = []
     for n in [12, 16, 20, 64, 256, 1000]:
@@ -95,7 +100,7 @@ def generar():
     casos.append({'id': 'alfabeto26_1000', 'tipo': 'control_alfabeto26', 'm': 1000, 'n': 1000,
                   'alfabeto': alfabeto, 'x': ''.join(rng.choices(alfabeto, k=1000)),
                   'y': ''.join(rng.choices(alfabeto, k=1000))})
-    # Retirar únicamente las entradas generadas por la versión anterior del protocolo.
+    # Quito los archivos que generaba la primera versión del experimento.
     for n in [12, 16, 20, 64, 1000]:
         (directorio / f'aleatorio_{n}.json').unlink(missing_ok=True)
     for caso in casos:
@@ -113,6 +118,7 @@ def ejecutar(repeticiones, limite_a):
                 limite = limite_a if version == 'A' else 30.0
                 comando = [sys.executable, str(Path(__file__).resolve()), '--worker',
                            str(BASE / 'datasets' / (caso['id'] + '.json')), version, '--limite-worker', str(limite)]
+                # Cada repetición usa su propio proceso para medir su pico de memoria.
                 proceso = subprocess.run(comando, capture_output=True, text=True, timeout=limite * 5 + 10)
                 if proceso.returncode not in (0, 124):
                     raise RuntimeError(proceso.stderr or proceso.stdout)
@@ -125,6 +131,7 @@ def ejecutar(repeticiones, limite_a):
                                 version=version, repeticion=repeticion)
                 registros.append(medicion)
                 print(caso['id'], version, repeticion, medicion['estado'], flush=True)
+        # Puede salir una subsecuencia distinta si hay empate. La longitud debe coincidir.
         longitudes = {r['longitud_lcs'] for r in registros if r['caso'] == caso['id'] and r['estado'] == 'ok'}
         assert len(longitudes) == 1, f'Desacuerdo en {caso["id"]}'
     resultados = BASE / 'resultados'
