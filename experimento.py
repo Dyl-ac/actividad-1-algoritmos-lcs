@@ -1,4 +1,4 @@
-"""Pruebas, datasets y benchmark reproducible: python experimento.py"""
+"""Compara el tiempo de CPU y la memoria de las tres versiones de LCS."""
 import argparse
 import csv
 import ctypes
@@ -100,9 +100,6 @@ def generar():
     casos.append({'id': 'alfabeto26_1000', 'tipo': 'control_alfabeto26', 'm': 1000, 'n': 1000,
                   'alfabeto': alfabeto, 'x': ''.join(rng.choices(alfabeto, k=1000)),
                   'y': ''.join(rng.choices(alfabeto, k=1000))})
-    # Quito los archivos que generaba la primera versión del experimento.
-    for n in [12, 16, 20, 64, 1000]:
-        (directorio / f'aleatorio_{n}.json').unlink(missing_ok=True)
     for caso in casos:
         (directorio / (caso['id'] + '.json')).write_text(json.dumps(caso, ensure_ascii=False, indent=2), encoding='utf-8')
     return casos
@@ -112,8 +109,11 @@ def ejecutar(repeticiones, limite_a):
     subprocess.run([sys.executable, '-m', 'unittest', '-v', 'test_lcs.py'], cwd=BASE, check=True)
     casos = generar()
     registros = []
+    resumen = []
     for caso in casos:
+        longitudes = set()
         for version in VERSIONES:
+            filas = []
             for repeticion in range(1, repeticiones + 1):
                 limite = limite_a if version == 'A' else 30.0
                 comando = [sys.executable, str(Path(__file__).resolve()), '--worker',
@@ -127,28 +127,18 @@ def ejecutar(repeticiones, limite_a):
                     salida = medicion['lcs']
                     assert es_subsecuencia(salida, caso['x']) and es_subsecuencia(salida, caso['y'])
                     medicion['longitud_lcs'] = len(salida)
+                    longitudes.add(len(salida))
                 medicion.update(caso=caso['id'], tipo=caso['tipo'], m=caso['m'], n=caso['n'],
                                 version=version, repeticion=repeticion)
                 registros.append(medicion)
+                filas.append(medicion)
                 print(caso['id'], version, repeticion, medicion['estado'], flush=True)
+            resumen.append(resumir(caso, version, filas))
         # Puede salir una subsecuencia distinta si hay empate. La longitud debe coincidir.
-        longitudes = {r['longitud_lcs'] for r in registros if r['caso'] == caso['id'] and r['estado'] == 'ok'}
         assert len(longitudes) == 1, f'Desacuerdo en {caso["id"]}'
     resultados = BASE / 'resultados'
     resultados.mkdir(exist_ok=True)
     (resultados / 'mediciones.json').write_text(json.dumps(registros, indent=2, ensure_ascii=False), encoding='utf-8')
-    resumen = []
-    for caso in casos:
-        for version in VERSIONES:
-            filas = [r for r in registros if r['caso'] == caso['id'] and r['version'] == version]
-            completadas = [r for r in filas if r['estado'] == 'ok']
-            resumen.append({'caso': caso['id'], 'm': caso['m'], 'n': caso['n'], 'version': version,
-                            'estado': ('ok' if len(completadas) == len(filas) else
-                                       'parcial' if completadas else 'limite_cpu'),
-                            'completadas': len(completadas), 'repeticiones': len(filas),
-                            'cpu_mediana_s': statistics.median(r['cpu_s'] for r in completadas) if completadas else None,
-                            'pico_max_mib': max(r['pico_mib'] for r in filas),
-                            'longitud_lcs': completadas[0]['longitud_lcs'] if completadas else None})
     with (resultados / 'resumen.csv').open('w', newline='', encoding='utf-8') as archivo:
         escritor = csv.DictWriter(archivo, fieldnames=list(resumen[0]))
         escritor.writeheader()
@@ -161,6 +151,21 @@ def ejecutar(repeticiones, limite_a):
                'memoria': 'Pico RSS/working set total del proceso; incluye intérprete y datos'}
     (resultados / 'entorno.json').write_text(json.dumps(entorno, indent=2, ensure_ascii=False), encoding='utf-8')
     print('Resultados guardados en', resultados)
+
+
+def resumir(caso, version, filas):
+    terminadas = [fila for fila in filas if fila['estado'] == 'ok']
+    estado = 'ok'
+    if len(terminadas) != len(filas):
+        estado = 'parcial' if terminadas else 'limite_cpu'
+    tiempos = [fila['cpu_s'] for fila in terminadas]
+    return {
+        'caso': caso['id'], 'm': caso['m'], 'n': caso['n'], 'version': version,
+        'estado': estado, 'completadas': len(terminadas), 'repeticiones': len(filas),
+        'cpu_mediana_s': statistics.median(tiempos) if tiempos else None,
+        'pico_max_mib': max(fila['pico_mib'] for fila in filas),
+        'longitud_lcs': terminadas[0]['longitud_lcs'] if terminadas else None,
+    }
 
 
 if __name__ == '__main__':

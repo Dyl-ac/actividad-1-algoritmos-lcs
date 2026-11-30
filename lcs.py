@@ -4,8 +4,8 @@ import sys
 
 
 def lcs_recursiva(x: str, y: str) -> str:
-    """Recursión directa sin caché. Guarda el mejor camino al llegar a una hoja."""
-    # Con entradas largas puedo llegar al límite de llamadas de Python.
+    """Prueba las alternativas de la recurrencia sin guardar subproblemas."""
+    # Cada llamada avanza al menos una posición. La profundidad puede llegar a len(x) + len(y).
     sys.setrecursionlimit(max(sys.getrecursionlimit(), len(x) + len(y) + 200))
     camino = []
     mejor = []
@@ -31,7 +31,7 @@ def lcs_recursiva(x: str, y: str) -> str:
 
 
 def _fila(x, a, b, y, c, d, inversa=False):
-    """Longitudes LCS para cada prefijo, con dos filas y rangos sin copias."""
+    """Calcula una fila de longitudes para elegir dónde cortar."""
     ancho = d - c
     previa = array('I', [0]) * (ancho + 1)
     actual = array('I', [0]) * (ancho + 1)
@@ -50,7 +50,7 @@ def _fila(x, a, b, y, c, d, inversa=False):
 
 
 def lcs_hirschberg(x: str, y: str) -> str:
-    """Divide y conquista con filas de PD para localizar el corte óptimo."""
+    """Reconstruye la subsecuencia por mitades con el método de Hirschberg."""
     # Pongo la cadena corta en las columnas para que las filas ocupen menos.
     if len(x) < len(y):
         x, y = y, x
@@ -71,7 +71,7 @@ def lcs_hirschberg(x: str, y: str) -> str:
         ancho = d - c
         # Sumo lo que se puede conseguir a cada lado del corte.
         corte = max(range(ancho + 1), key=lambda k: izquierda[k] + derecha[ancho - k])
-        # Suelto las filas antes de bajar al siguiente nivel.
+        # Ya tengo el corte. Libero las filas antes de resolver cada mitad.
         del izquierda, derecha
         resolver(a, medio, c, c + corte)
         resolver(medio, b, c + corte, d)
